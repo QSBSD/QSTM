@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=QSTM
+Comment=Minimalist task manager
+Exec=qstm
+Type=Application
+Categories=System;Monitor;

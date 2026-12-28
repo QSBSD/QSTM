@@ -45,8 +45,10 @@ clean:
 	rm -f QSTM $(OBJ) $(OBJ:.o=.d)
 
 install: QSTM
-	install -d $(DESTDIR)$(PREFIX)/bin
+	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/applications $(DESTDIR)$(PREFIX)/share/doc/qstm
 	install -m755 QSTM $(DESTDIR)$(PREFIX)/bin/qstm
+	install -m644 packaging/qstm.desktop $(DESTDIR)$(PREFIX)/share/applications/qstm.desktop
+	install -m644 LICENSE $(DESTDIR)$(PREFIX)/share/doc/qstm/LICENSE
 
 -include $(OBJ:.o=.d)
 
