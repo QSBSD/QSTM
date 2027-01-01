@@ -1,9 +1,6 @@
 #ifndef QSTM_APP_H
 #define QSTM_APP_H
 
-#include <pthread.h>
-#include <signal.h>
-#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/types.h>
@@ -38,7 +35,7 @@ typedef struct {
     xcb_key_symbols_t *syms;
     uint8_t depth;
     int W, H, cw, fh, asc;
-    xcb_atom_t a_protocols, a_delete, a_utf8, a_wake, a_netwmname;
+    xcb_atom_t a_protocols, a_delete, a_utf8, a_netwmname;
 
     /* filtered + sorted snapshot shown in the table */
     Proc *v;
@@ -70,11 +67,6 @@ typedef struct {
     int confirm_sig;
     char confirm_comm[256];
 
-    atomic_bool refresh_due;
-    atomic_bool quit_flag;
-    pthread_t refresh_thread;
-    bool refresh_thread_started;
-
     char err[512];
     bool has_err;
 
@@ -83,9 +75,7 @@ typedef struct {
 
 extern App g;
 
-void wake(void);
 void err_msg(const char *m);
-void post_msg(const char *m);
 void post_errno(const char *ctx, int e);
 
 void refresh_now(void);   /* resamples processes, recomputes CPU%/MEM%, re-filters and re-sorts; sets g.dirty */

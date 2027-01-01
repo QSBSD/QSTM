@@ -10,27 +10,10 @@
 
 App g;
 
-void wake(void)
-{
-    xcb_client_message_event_t ev;
-    memset(&ev, 0, sizeof ev);
-    ev.response_type = XCB_CLIENT_MESSAGE;
-    ev.format = 32;
-    ev.window = g.win;
-    ev.type = g.a_wake;
-    xcb_send_event(g.c, 0, g.win, XCB_EVENT_MASK_NO_EVENT, (const char *)&ev);
-    xcb_flush(g.c);
-}
-
 void err_msg(const char *m)
 {
     snprintf(g.err, sizeof g.err, "%s", m);
     g.has_err = true;
-}
-
-void post_msg(const char *m)
-{
-    err_msg(m);
 }
 
 void post_errno(const char *ctx, int e)
@@ -38,6 +21,12 @@ void post_errno(const char *ctx, int e)
     char m[512];
     snprintf(m, sizeof m, "%s: %s", ctx, strerror(e));
     err_msg(m);
+}
+
+static int cmp_pid(const void *a, const void *b)
+{
+    pid_t x = ((const Proc *)a)->pid, y = ((const Proc *)b)->pid;
+    return (x > y) - (x < y);
 }
 
 /* comparator context: qsort() has no user-data parameter portably across
@@ -132,20 +121,14 @@ void refresh_now(void)
 
     sysinfo_get(&g.sys);
 
+    /* both samples are kept sorted by PID so the previous one can be bsearch'ed */
+    qsort(g.cur, g.curn, sizeof *g.cur, cmp_pid);
     for (size_t i = 0; i < g.curn; i++) {
         Proc *c = &g.cur[i];
+        const Proc *o = elapsed_s > 0 && g.rawn ? bsearch(c, g.raw, g.rawn, sizeof *g.raw, cmp_pid) : NULL;
         c->cpu_pct = 0;
-        if (elapsed_s > 0) {
-            for (size_t j = 0; j < g.rawn; j++) {
-                if (g.raw[j].pid != c->pid)
-                    continue;
-                if (c->cpu_time_us > g.raw[j].cpu_time_us) {
-                    double delta_us = (double)(c->cpu_time_us - g.raw[j].cpu_time_us);
-                    c->cpu_pct = delta_us / (elapsed_s * 1e6) * 100.0;
-                }
-                break;
-            }
-        }
+        if (o && c->cpu_time_us > o->cpu_time_us)
+            c->cpu_pct = (double)(c->cpu_time_us - o->cpu_time_us) / (elapsed_s * 1e6) * 100.0;
         c->mem_pct = g.sys.mem_total_kb ? (double)c->rss_kb / (double)g.sys.mem_total_kb * 100.0 : 0;
     }
 

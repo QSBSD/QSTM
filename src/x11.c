@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <xcb/xcb_cursor.h>
 
 static xcb_atom_t atom(const char *name)
@@ -33,10 +34,21 @@ int x11_init(void)
     g.scr = it.data;
     g.depth = g.scr->root_depth;
 
+    /* font_draw() sends raw 32-bit pixels to the server */
+    const xcb_setup_t *setup = xcb_get_setup(g.c);
+    int bpp = 0;
+    for (xcb_format_iterator_t f = xcb_setup_pixmap_formats_iterator(setup); f.rem; xcb_format_next(&f))
+        if (f.data->depth == g.depth)
+            bpp = f.data->bits_per_pixel;
+    int host_order = __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ ? XCB_IMAGE_ORDER_LSB_FIRST : XCB_IMAGE_ORDER_MSB_FIRST;
+    if (bpp != 32 || setup->image_byte_order != host_order) {
+        fprintf(stderr, "QSTM: unsupported X pixel format (need 32 bpp in host byte order)\n");
+        return 1;
+    }
+
     g.a_protocols = atom("WM_PROTOCOLS");
     g.a_delete = atom("WM_DELETE_WINDOW");
     g.a_utf8 = atom("UTF8_STRING");
-    g.a_wake = atom("QSTM_WAKE");
     g.a_netwmname = atom("_NET_WM_NAME");
 
     if (!font_init()) {
@@ -71,6 +83,12 @@ int x11_init(void)
     xcb_change_property(g.c, XCB_PROP_MODE_REPLACE, g.win, g.a_netwmname, g.a_utf8, 8, (uint32_t)strlen(title), title);
     xcb_change_property(g.c, XCB_PROP_MODE_REPLACE, g.win, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 8, 10, "QSTM\0QSTM");
     xcb_change_property(g.c, XCB_PROP_MODE_REPLACE, g.win, g.a_protocols, XCB_ATOM_ATOM, 32, 1, &g.a_delete);
+    uint32_t pid = (uint32_t)getpid();
+    xcb_change_property(g.c, XCB_PROP_MODE_REPLACE, g.win, atom("_NET_WM_PID"), XCB_ATOM_CARDINAL, 32, 1, &pid);
+    char host[256] = {0};
+    if (gethostname(host, sizeof host - 1) == 0)
+        xcb_change_property(g.c, XCB_PROP_MODE_REPLACE, g.win, XCB_ATOM_WM_CLIENT_MACHINE, XCB_ATOM_STRING, 8,
+                            (uint32_t)strlen(host), host);
 
     uint32_t gv[3] = {cfg.c_text, cfg.c_bg, 0};
     g.gc = xcb_generate_id(g.c);

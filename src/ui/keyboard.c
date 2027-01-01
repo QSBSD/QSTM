@@ -92,6 +92,8 @@ void kb_on_key(xcb_key_press_event_t *e)
 {
     uint32_t ks, cp, base;
     key_syms(e, &ks, &cp, &base);
+    if (ks >= 0x6a0 && ks <= 0x6ff) /* Cyrillic layout: hotkeys follow the first (Latin) layout */
+        ks = base;
     if (ks == 0xff8d) /* KP_Enter */
         ks = 0xff0d;
     bool shift = (e->state & XCB_MOD_MASK_SHIFT) != 0;
@@ -100,6 +102,7 @@ void kb_on_key(xcb_key_press_event_t *e)
         cp = 0;
 
     g.dirty = true;
+    g.has_err = false; /* the next key press dismisses the error */
 
     if (g.confirm_active) {
         if (ks == 'y' || ks == 'Y') {

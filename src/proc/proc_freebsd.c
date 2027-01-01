@@ -1,9 +1,9 @@
 #include "proc/proc.h"
+#include "proc/uid.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <kvm.h>
 #include <limits.h>
-#include <pwd.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,32 +14,6 @@
 #include <sys/types.h>
 #include <sys/user.h>
 #include <unistd.h>
-
-#define UCACHE_MAX 256
-static struct {
-    uid_t uid;
-    char name[32];
-} ucache[UCACHE_MAX];
-static int ucache_n;
-
-static void uid_name(uid_t uid, char *out, size_t n)
-{
-    for (int i = 0; i < ucache_n; i++)
-        if (ucache[i].uid == uid) {
-            snprintf(out, n, "%s", ucache[i].name);
-            return;
-        }
-    struct passwd *pw = getpwuid(uid);
-    if (pw && pw->pw_name[0])
-        snprintf(out, n, "%s", pw->pw_name);
-    else
-        snprintf(out, n, "%u", (unsigned)uid);
-    if (ucache_n < UCACHE_MAX) {
-        ucache[ucache_n].uid = uid;
-        snprintf(ucache[ucache_n].name, sizeof ucache[ucache_n].name, "%s", out);
-        ucache_n++;
-    }
-}
 
 static char state_letter(int stat)
 {
@@ -57,17 +31,19 @@ static char state_letter(int stat)
 
 long proc_list(Proc **out, size_t *cap)
 {
-    char errbuf[_POSIX2_LINE_MAX];
-    kvm_t *kd = kvm_openfiles(NULL, "/dev/null", NULL, O_RDONLY, errbuf);
+    static kvm_t *kd; /* opened on first use, kept for the life of the process */
     if (!kd) {
-        errno = EIO;
-        return -1;
+        char errbuf[_POSIX2_LINE_MAX];
+        kd = kvm_openfiles(NULL, "/dev/null", NULL, O_RDONLY, errbuf);
+        if (!kd) {
+            errno = EIO;
+            return -1;
+        }
     }
 
     int cnt = 0;
     struct kinfo_proc *kp = kvm_getprocs(kd, KERN_PROC_PROC, 0, &cnt);
     if (!kp || cnt < 0) {
-        kvm_close(kd);
         errno = EIO;
         return -1;
     }
@@ -80,7 +56,6 @@ long proc_list(Proc **out, size_t *cap)
         size_t ncap = (size_t)cnt + 64;
         Proc *nv = realloc(*out, ncap * sizeof **out);
         if (!nv) {
-            kvm_close(kd);
             errno = ENOMEM;
             return -1;
         }
@@ -124,6 +99,5 @@ long proc_list(Proc **out, size_t *cap)
         }
         n++;
     }
-    kvm_close(kd);
     return (long)n;
 }

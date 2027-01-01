@@ -1,8 +1,8 @@
 CC ?= cc
-PKGS = xcb xcb-image xcb-keysyms xcb-cursor freetype2 fontconfig
+PKGS = xcb xcb-keysyms xcb-cursor freetype2 fontconfig
 CFLAGS ?= -O2
 CFLAGS += -std=gnu11 -Wall -Wextra -Wno-format-truncation -MMD -MP -Isrc $(shell pkg-config --cflags $(PKGS))
-LDLIBS = $(shell pkg-config --libs $(PKGS)) -lpthread -lm
+LDLIBS = $(shell pkg-config --libs $(PKGS))
 
 UNAME_S := $(shell uname -s)
 
@@ -11,6 +11,7 @@ SRC = \
 	src/config.c \
 	src/main.c \
 	src/x11.c \
+	src/proc/uid.c \
 	src/ui/font.c \
 	src/ui/gfx.c \
 	src/ui/keyboard.c \

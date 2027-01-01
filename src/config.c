@@ -84,18 +84,18 @@ static void defaults(void)
     cfg.default_sort = 3; /* CPU% */
     cfg.sort_desc = true;
 
-    cfg.c_bg = 0x101010;
-    cfg.c_header = 0x1c1c1c;
-    cfg.c_text = 0xe6e6e6;
-    cfg.c_text_dim = 0x808080;
-    cfg.c_border = 0x333333;
-    cfg.c_selection = 0x2b5f8a;
-    cfg.c_selection_text = 0xffffff;
-    cfg.c_high_cpu = 0xff8040;
-    cfg.c_high_mem = 0xff8040;
-    cfg.c_status_bg = 0x1c1c1c;
-    cfg.c_confirm_bg = 0x7a1f1f;
-    cfg.c_confirm_text = 0xffffff;
+    cfg.c_bg = 0x000000;
+    cfg.c_header = 0x000000;
+    cfg.c_text = 0xffffff;
+    cfg.c_text_dim = 0xffffff;
+    cfg.c_border = 0xffffff;
+    cfg.c_selection = 0xffffff;
+    cfg.c_selection_text = 0x000000;
+    cfg.c_high_cpu = 0xffffff;
+    cfg.c_high_mem = 0xffffff;
+    cfg.c_status_bg = 0x000000;
+    cfg.c_confirm_bg = 0xffffff;
+    cfg.c_confirm_text = 0x000000;
 }
 
 static char *trim(char *s)
@@ -188,12 +188,6 @@ static void write_default(const char *path)
     fclose(f);
 }
 
-static void ensure_dir(const char *p)
-{
-    if (mkdir(p, 0755) && errno != EEXIST)
-        return;
-}
-
 void config_load(void)
 {
     defaults();
@@ -211,8 +205,8 @@ void config_load(void)
     FILE *f = fopen(path, "r");
     if (!f) {
         if (errno == ENOENT) {
-            ensure_dir(base);
-            ensure_dir(dir);
+            mkdir(base, 0755); /* EEXIST is fine, other errors surface in write_default() */
+            mkdir(dir, 0755);
             write_default(path);
         }
         return;

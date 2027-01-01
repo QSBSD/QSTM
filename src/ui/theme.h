@@ -11,17 +11,12 @@ typedef struct {
     int st_h;      /* status bar height */
     int search_w;
     int scrl_w;
-
-    /* column x offsets (left edge) and widths, in pixels, computed each frame
-     * by view_layout() because COMMAND absorbs the remaining width */
-    int col_x[9], col_w[9];
 } Metrics;
 
 extern Metrics met;
 
 int sc(int v);
 void metrics_init(void);
-void view_layout(void); /* recomputes met.col_x/col_w for the current window width */
 
 #define TB_H met.tb_h
 #define HDR_H met.hdr_h

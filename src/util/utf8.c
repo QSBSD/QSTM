@@ -74,22 +74,6 @@ uint32_t cp_fold(uint32_t c)
     return c;
 }
 
-int u8_casecmp(const char *a, const char *b)
-{
-    for (;;) {
-        uint32_t x, y;
-        int ka = u8_decode(a, &x), kb = u8_decode(b, &y);
-        if (!ka || !kb)
-            return ka ? 1 : (kb ? -1 : 0);
-        x = cp_fold(x);
-        y = cp_fold(y);
-        if (x != y)
-            return x < y ? -1 : 1;
-        a += ka;
-        b += kb;
-    }
-}
-
 bool u8_contains_ci(const char *hay, const char *needle)
 {
     uint32_t nd[256], hs[512], cp;

@@ -45,7 +45,7 @@ QSTM - минималистичный диспетчер задач, сочет�
 
 **FreeBSD**
 ```
-doas pkg install libxcb xcb-util-image xcb-util-keysyms xcb-util-cursor freetype2 fontconfig pkgconf gmake
+doas pkg install libxcb xcb-util-keysyms xcb-util-cursor freetype2 fontconfig pkgconf gmake
 gmake
 
 ./QSTM
@@ -53,7 +53,7 @@ gmake
 
 **Ubuntu/Debian**
 ```
-sudo apt install build-essential pkg-config libxcb1-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-cursor-dev libfreetype-dev libfontconfig1-dev
+sudo apt install build-essential pkg-config libxcb1-dev libxcb-keysyms1-dev libxcb-cursor-dev libfreetype-dev libfontconfig1-dev
 make
 
 ./QSTM

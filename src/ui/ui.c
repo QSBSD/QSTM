@@ -3,8 +3,6 @@
 #include "config.h"
 #include "ui/keyboard.h"
 #include "ui/mouse.h"
-#include "ui/view.h"
-#include <stdatomic.h>
 #include <string.h>
 
 void ui_init(void)
@@ -35,6 +33,12 @@ void ui_event(xcb_generic_event_t *ev)
         }
         break;
     }
+    case XCB_DESTROY_NOTIFY: {
+        xcb_destroy_notify_event_t *e = (xcb_destroy_notify_event_t *)ev;
+        if (e->window == g.win)
+            g.quit = true;
+        break;
+    }
     case XCB_KEY_PRESS:
         kb_on_key((xcb_key_press_event_t *)ev);
         break;
@@ -45,20 +49,7 @@ void ui_event(xcb_generic_event_t *ev)
         xcb_client_message_event_t *e = (xcb_client_message_event_t *)ev;
         if (e->type == g.a_protocols && e->data.data32[0] == g.a_delete)
             g.quit = true;
-        else if (e->type == g.a_wake)
-            atomic_store(&g.refresh_due, true);
         break;
     }
-    }
-}
-
-/* called after each batch of events, main thread */
-void ui_after(void)
-{
-    if (atomic_exchange(&g.refresh_due, false))
-        refresh_now();
-    if (g.dirty) {
-        redraw();
-        g.dirty = false;
     }
 }

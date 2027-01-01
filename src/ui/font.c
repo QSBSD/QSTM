@@ -9,7 +9,6 @@
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
-#include <xcb/xcb_image.h>
 
 #define OLD_DEFAULT "-misc-fixed-medium-r-normal--*-*-*-*-c-*-iso10646-1"
 
@@ -180,10 +179,10 @@ static const Glyph *glyph(uint32_t cp)
         return gl;
     gl->loaded = true;
     FT_UInt gi = FT_Get_Char_Index(face, cp);
-    if (FT_Load_Glyph(face, gi, FT_LOAD_RENDER | FT_LOAD_TARGET_LIGHT | FT_LOAD_NO_BITMAP))
+    if (FT_Load_Glyph(face, gi, FT_LOAD_RENDER | FT_LOAD_TARGET_MONO | FT_LOAD_NO_BITMAP))
         return gl;
     const FT_Bitmap *b = &face->glyph->bitmap;
-    if (b->pixel_mode != FT_PIXEL_MODE_GRAY || b->width == 0 || b->rows == 0)
+    if (b->pixel_mode != FT_PIXEL_MODE_MONO || b->width == 0 || b->rows == 0)
         return gl;
     gl->cov = malloc((size_t)b->width * b->rows);
     if (!gl->cov)
@@ -193,16 +192,10 @@ static const Glyph *glyph(uint32_t cp)
     gl->left = face->glyph->bitmap_left;
     gl->top = face->glyph->bitmap_top;
     for (int j = 0; j < gl->h; j++)
-        memcpy(gl->cov + (size_t)j * (size_t)gl->w, b->buffer + (long)j * b->pitch, (size_t)gl->w);
+        for (int k = 0; k < gl->w; k++)
+            gl->cov[(size_t)j * (size_t)gl->w + (size_t)k] =
+                (b->buffer[(long)j * b->pitch + k / 8] & (0x80 >> (k % 8))) ? 255 : 0;
     return gl;
-}
-
-static uint32_t mix(uint32_t fg, uint32_t old, unsigned a)
-{
-    unsigned r = (((fg >> 16) & 255) * a + ((old >> 16) & 255) * (255 - a)) / 255;
-    unsigned gg = (((fg >> 8) & 255) * a + ((old >> 8) & 255) * (255 - a)) / 255;
-    unsigned b = ((fg & 255) * a + (old & 255) * (255 - a)) / 255;
-    return (r << 16) | (gg << 8) | b;
 }
 
 void font_draw(int x, int y, const xcb_char2b_t *s, int n, uint32_t fg, uint32_t bg)
@@ -210,10 +203,11 @@ void font_draw(int x, int y, const xcb_char2b_t *s, int n, uint32_t fg, uint32_t
     if (n <= 0 || !face)
         return;
     int w = n * g.cw, h = g.fh;
-    uint32_t *pix = malloc((size_t)w * (size_t)h * sizeof *pix);
+    size_t count = (size_t)w * (size_t)h;
+    uint32_t *pix = malloc(count * sizeof *pix);
     if (!pix)
         return;
-    for (size_t i = 0; i < (size_t)w * (size_t)h; i++)
+    for (size_t i = 0; i < count; i++)
         pix[i] = bg;
     for (int i = 0; i < n; i++) {
         const Glyph *gl = glyph((uint32_t)(s[i].byte1 << 8 | s[i].byte2));
@@ -226,26 +220,12 @@ void font_draw(int x, int y, const xcb_char2b_t *s, int n, uint32_t fg, uint32_t
                 continue;
             for (int k = 0; k < gl->w; k++) {
                 int px = gx + k;
-                unsigned a = gl->cov[(size_t)j * (size_t)gl->w + (size_t)k];
-                if (px < 0 || px >= w || !a)
-                    continue;
-                uint32_t *p = &pix[(size_t)py * (size_t)w + (size_t)px];
-                *p = mix(fg, *p, a);
+                if (px >= 0 && px < w && gl->cov[j * gl->w + k])
+                    pix[(size_t)py * (size_t)w + (size_t)px] = fg;
             }
         }
     }
-    uint32_t stride = (uint32_t)w * 4;
-    uint8_t *buf = malloc((size_t)stride * (size_t)h);
-    xcb_image_t *im = buf ? xcb_image_create_native(g.c, (uint16_t)w, (uint16_t)h, XCB_IMAGE_FORMAT_Z_PIXMAP, g.depth,
-                                                    NULL, stride * (uint32_t)h, buf)
-                          : NULL;
-    if (im) {
-        for (int j = 0; j < h; j++)
-            for (int i = 0; i < w; i++)
-                xcb_image_put_pixel(im, (uint32_t)i, (uint32_t)j, pix[(size_t)j * (size_t)w + (size_t)i]);
-        xcb_image_put(g.c, g.dr, g.gc, im, (int16_t)x, (int16_t)y, 0);
-        xcb_image_destroy(im);
-    }
-    free(buf);
+    xcb_put_image(g.c, XCB_IMAGE_FORMAT_Z_PIXMAP, g.dr, g.gc, (uint16_t)w, (uint16_t)h, (int16_t)x, (int16_t)y, 0,
+                  g.depth, (uint32_t)(count * sizeof *pix), (const uint8_t *)pix);
     free(pix);
 }

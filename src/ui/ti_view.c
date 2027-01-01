@@ -1,5 +1,6 @@
 #include "ui/ti_view.h"
 #include "app.h"
+#include "ui/font.h"
 #include "ui/gfx.h"
 #include "ui/theme.h"
 #include "util/textinput.h"
@@ -28,7 +29,7 @@ void ti_draw(TI *t, int x, int y, int w, int h, bool focus, const char *hint)
     if (cnt > vis)
         cnt = vis;
     if (cnt > 0)
-        gfx_draw_c2b(x + pad, ty, all + first, cnt, C_TEXT, C_BG);
+        font_draw(x + pad, ty, all + first, cnt, C_TEXT, C_BG);
     else if (!focus && n == 0 && hint)
         gfx_text(x + pad, ty, hint, C_DIM, C_BG, w - 2 * pad);
     if (focus)

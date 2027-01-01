@@ -10,7 +10,40 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char *col_label[9] = {"PID", "USER", "NI", "CPU%", "MEM%", "RSS", "S", "TIME", "COMMAND"};
+static const struct {
+    const char *label;
+    int chars; /* width in characters; 0 = takes the remaining width */
+    bool left; /* text alignment */
+} cols[SORT_COUNT] = {
+    [SORT_PID] = {"PID", 7, false},    [SORT_USER] = {"USER", 10, true},  [SORT_NICE] = {"NI", 4, false},
+    [SORT_CPU] = {"CPU%", 6, false},   [SORT_MEM] = {"MEM%", 6, false},   [SORT_RSS] = {"RSS", 11, false},
+    [SORT_STATE] = {"S", 3, false},    [SORT_TIME] = {"TIME", 9, false},  [SORT_CMD] = {"COMMAND", 0, true},
+};
+
+/* column left edges and widths in pixels, recomputed each frame */
+static int col_x[SORT_COUNT], col_w[SORT_COUNT];
+
+/* the last column (COMMAND) takes whatever width is left */
+static void layout_columns(void)
+{
+    int x = PAD;
+    for (int i = 0; i < SORT_CMD; i++) {
+        col_x[i] = x;
+        col_w[i] = cols[i].chars * g.cw;
+        x += col_w[i] + PAD;
+    }
+    int rest = g.W - PAD - SCRL_W - x;
+    col_x[SORT_CMD] = x;
+    col_w[SORT_CMD] = rest > 10 * g.cw ? rest : 10 * g.cw;
+}
+
+static void draw_cell(int col, int y, const char *s, uint32_t fg, uint32_t bg)
+{
+    if (cols[col].left)
+        gfx_text(col_x[col], y, s, fg, bg, col_w[col]);
+    else
+        gfx_text_right(col_x[col] + col_w[col], y, s, fg, bg, col_w[col]);
+}
 
 int search_field_x(void)
 {
@@ -43,8 +76,8 @@ int row_at(int y)
 
 int col_at(int x)
 {
-    for (int i = 0; i < 9; i++)
-        if (x >= met.col_x[i] && x < met.col_x[i] + met.col_w[i])
+    for (int i = 0; i < SORT_COUNT; i++)
+        if (x >= col_x[i] && x < col_x[i] + col_w[i])
             return i;
     return -1;
 }
@@ -67,27 +100,13 @@ static void draw_header(void)
     int y = TB_H;
     gfx_fill(0, y, g.W, HDR_H, C_HEADER);
     int ty = y + (HDR_H - g.fh) / 2;
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < SORT_COUNT; i++) {
+        bool active = i == g.sort_col;
         char lbl[32];
-        if (i == g.sort_col)
-            snprintf(lbl, sizeof lbl, "%s%s", col_label[i], g.sort_desc ? " v" : " ^");
-        else
-            snprintf(lbl, sizeof lbl, "%s", col_label[i]);
-        uint32_t c = (i == g.sort_col) ? C_TEXT : C_DIM;
-        if (i == 8 || i == 1) /* COMMAND, USER: left aligned */
-            gfx_text(met.col_x[i], ty, lbl, c, C_HEADER, met.col_w[i]);
-        else
-            gfx_text_right(met.col_x[i] + met.col_w[i], ty, lbl, c, C_HEADER, met.col_w[i]);
+        snprintf(lbl, sizeof lbl, "%s%s", cols[i].label, active ? (g.sort_desc ? " v" : " ^") : "");
+        draw_cell(i, ty, lbl, active ? C_TEXT : C_DIM, C_HEADER);
     }
     gfx_fill(0, y + HDR_H - met.line, g.W, met.line, C_BORDER);
-}
-
-static void draw_cell(int col, int x, int y, int w, const char *s, uint32_t fg, uint32_t bg)
-{
-    if (col == 8 || col == 1)
-        gfx_text(x, y, s, fg, bg, w);
-    else
-        gfx_text_right(x + w, y, s, fg, bg, w);
 }
 
 static void draw_rows(void)
@@ -119,24 +138,21 @@ static void draw_rows(void)
 
         char buf[64];
         snprintf(buf, sizeof buf, "%d", (int)p->pid);
-        draw_cell(0, met.col_x[0], ty, met.col_w[0], buf, fg, bg);
-        draw_cell(1, met.col_x[1], ty, met.col_w[1], p->user, fg, bg);
+        draw_cell(SORT_PID, ty, buf, fg, bg);
+        draw_cell(SORT_USER, ty, p->user, fg, bg);
         snprintf(buf, sizeof buf, "%d", p->nice);
-        draw_cell(2, met.col_x[2], ty, met.col_w[2], buf, fg, bg);
-
+        draw_cell(SORT_NICE, ty, buf, fg, bg);
         fmt_pct(p->cpu_pct, buf, sizeof buf);
-        draw_cell(3, met.col_x[3], ty, met.col_w[3], buf, sel ? fg : (p->cpu_pct >= 50 ? C_HCPU : fg), bg);
+        draw_cell(SORT_CPU, ty, buf, sel ? fg : (p->cpu_pct >= 50 ? C_HCPU : fg), bg);
         fmt_pct(p->mem_pct, buf, sizeof buf);
-        draw_cell(4, met.col_x[4], ty, met.col_w[4], buf, sel ? fg : (p->mem_pct >= 50 ? C_HMEM : fg), bg);
-
+        draw_cell(SORT_MEM, ty, buf, sel ? fg : (p->mem_pct >= 50 ? C_HMEM : fg), bg);
         human_kib(p->rss_kb, buf, sizeof buf);
-        draw_cell(5, met.col_x[5], ty, met.col_w[5], buf, fg, bg);
-        buf[0] = p->state;
-        buf[1] = 0;
-        draw_cell(6, met.col_x[6], ty, met.col_w[6], buf, fg, bg);
+        draw_cell(SORT_RSS, ty, buf, fg, bg);
+        snprintf(buf, sizeof buf, "%c", p->state);
+        draw_cell(SORT_STATE, ty, buf, fg, bg);
         fmt_cpu_time(p->cpu_time_us, buf, sizeof buf);
-        draw_cell(7, met.col_x[7], ty, met.col_w[7], buf, fg, bg);
-        draw_cell(8, met.col_x[8], ty, met.col_w[8], p->comm, fg, bg);
+        draw_cell(SORT_TIME, ty, buf, fg, bg);
+        draw_cell(SORT_CMD, ty, p->comm, fg, bg);
     }
 
     /* scrollbar */
@@ -186,7 +202,7 @@ static void draw_status(int y)
 
 void redraw(void)
 {
-    view_layout();
+    layout_columns();
     draw_toolbar();
     draw_header();
     draw_rows();

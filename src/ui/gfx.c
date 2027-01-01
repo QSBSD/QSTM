@@ -2,9 +2,8 @@
 #include "app.h"
 #include "ui/font.h"
 #include "util/utf8.h"
-#include <xcb/xcb_image.h>
 
-void gfx_setfg(uint32_t c)
+static void gfx_setfg(uint32_t c)
 {
     xcb_change_gc(g.c, g.gc, XCB_GC_FOREGROUND, &c);
 }
@@ -40,13 +39,6 @@ int gfx_u8_to_c2b(const char *s, xcb_char2b_t *out, int max)
     return n;
 }
 
-void gfx_draw_c2b(int x, int y, const xcb_char2b_t *s, int n, uint32_t fg, uint32_t bg)
-{
-    if (n > 255)
-        n = 255;
-    font_draw(x, y, s, n, fg, bg);
-}
-
 /* y is the top of the text box */
 void gfx_text(int x, int y, const char *s, uint32_t fg, uint32_t bg, int maxw)
 {
@@ -61,7 +53,7 @@ void gfx_text(int x, int y, const char *s, uint32_t fg, uint32_t bg, int maxw)
             buf[n - 2] = buf[n - 1];
         }
     }
-    gfx_draw_c2b(x, y, buf, n, fg, bg);
+    font_draw(x, y, buf, n, fg, bg);
 }
 
 void gfx_text_right(int xr, int y, const char *s, uint32_t fg, uint32_t bg, int maxw)
@@ -71,26 +63,4 @@ void gfx_text_right(int xr, int y, const char *s, uint32_t fg, uint32_t bg, int 
     if (n > maxc)
         n = maxc;
     gfx_text(xr - n * g.cw, y, s, fg, bg, maxw);
-}
-
-xcb_window_t gfx_create_win(int x, int y, int w, int h, bool override, uint32_t mask)
-{
-    uint32_t v[4];
-    int i = 0;
-    uint32_t m = XCB_CW_BACK_PIXMAP;
-    v[i++] = XCB_BACK_PIXMAP_NONE;
-    if (override) {
-        m |= XCB_CW_OVERRIDE_REDIRECT;
-        v[i++] = 1;
-    }
-    m |= XCB_CW_EVENT_MASK;
-    v[i++] = mask;
-    if (g.cursor) {
-        m |= XCB_CW_CURSOR;
-        v[i++] = g.cursor;
-    }
-    xcb_window_t id = xcb_generate_id(g.c);
-    xcb_create_window(g.c, XCB_COPY_FROM_PARENT, id, g.scr->root, (int16_t)x, (int16_t)y, (uint16_t)w, (uint16_t)h, 0,
-                      XCB_WINDOW_CLASS_INPUT_OUTPUT, g.scr->root_visual, m, v);
-    return id;
 }
